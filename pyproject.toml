@@ -1,0 +1,35 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "inspect-receipts"
+version = "0.1.0"
+description = "Emit ZAP1 verifiable attestation receipts from Inspect AI evals (verify-without-trust eval verdicts)."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "zk-nd3r" }]
+keywords = ["inspect-ai", "evals", "attestation", "agentskills", "zap1", "zcash"]
+dependencies = []  # receipt builder is dependency-free; inspect_ai is the host (see [optional])
+
+[project.optional-dependencies]
+# Pin to a version exposing the inspect_ai.hooks API (Hooks/TaskEnd/@hooks).
+inspect = ["inspect_ai"]
+dev = ["pytest"]
+
+# Registers the hook with the host via Inspect's extension discovery.
+[project.entry-points.inspect_ai]
+inspect_receipts = "inspect_receipts._registry"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/inspect_receipts"]
+
+# Whitelist what ships in the sdist so internal/launch files can never leak.
+[tool.hatch.build.targets.sdist]
+only-include = ["src/inspect_receipts", "tests", "README.md", "LICENSE", "pyproject.toml"]
+exclude = ["/.gitignore"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
