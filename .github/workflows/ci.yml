@@ -1,0 +1,43 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install (editable, with dev extras)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: Run tests
+        run: python -m pytest -q
+      - name: Verifier smoke (build a receipt, recompute, assert MATCH)
+        run: |
+          python - <<'PY'
+          import json, tempfile, os, sys, subprocess
+          from inspect_receipts.receipt import build_receipt
+          log = {"eval":{"task":"ci","task_id":"ci1","model":"m",
+                         "dataset":{"name":"d"},"config":{"epochs":1},
+                         "solver":"s","sandbox":{"type":"none"}},
+                 "results":{"scores":[{"name":"match","metrics":{"accuracy":{"value":0.5}}}],
+                            "total_samples":1},
+                 "status":"success"}
+          r = build_receipt(log, inspect_version="ci")
+          d = tempfile.mkdtemp()
+          lp, rp = os.path.join(d,"log.json"), os.path.join(d,"receipt.json")
+          open(lp,"w").write(json.dumps(log)); open(rp,"w").write(json.dumps(r))
+          rc = subprocess.run([sys.executable,"-m","inspect_receipts.verify",lp,rp]).returncode
+          sys.exit(rc)
+          PY

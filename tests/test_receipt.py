@@ -1,5 +1,8 @@
-"""Tests for the pure receipt builder (no inspect_ai needed)."""
-from inspect_receipts.receipt import build_receipt
+"""Tests for the pure receipt builder + verifier (no inspect_ai needed)."""
+import json
+
+from inspect_receipts.receipt import build_receipt, hashes
+from inspect_receipts.verify import recompute, verify_receipt
 
 
 class _Obj:
@@ -58,3 +61,51 @@ def test_empty_results_safe():
     assert r["score"]["value"] is None
     assert r["status"] == "error"
     assert r["hashes"]["output_hash"].startswith("sha256:")
+
+
+def test_metrics_field_is_numeric_only():
+    # a non-numeric metric value must not leak into the cleartext metrics list
+    log = _fake_log()
+    log.results.scores[0].metrics["note"] = _Obj(value="LEAKY_STRING")
+    r = build_receipt(log)
+    assert "LEAKY_STRING" not in repr(r["metrics"])
+    assert all("=" in m for m in r["metrics"])
+    # numeric metric still present
+    assert any(m.startswith("match.accuracy=") for m in r["metrics"])
+
+
+def test_verify_round_trip_object_log():
+    log = _fake_log()
+    r = build_receipt(log, inspect_version="0.3.x")
+    result = verify_receipt(log, r)
+    assert result["ok"] is True
+    assert all(result["checks"].values())
+
+
+def test_verify_detects_tamper():
+    log = _fake_log()
+    r = build_receipt(log, inspect_version="0.3.x")
+    r["hashes"]["output_hash"] = "sha256:" + "0" * 64  # forge the verdict
+    result = verify_receipt(log, r)
+    assert result["ok"] is False
+    assert result["checks"]["output_hash"] is False
+    assert result["checks"]["input_hash"] is True
+
+
+def test_verify_works_on_serialized_json_dict_log():
+    # a third party who only has the published JSON log (no inspect_ai, no objects)
+    # must still recompute the same commitments.
+    obj_log = _fake_log()
+    r = build_receipt(obj_log, inspect_version="0.3.x")
+    dict_log = json.loads(json.dumps({
+        "eval": {
+            "task": "ipi_resistance", "task_id": "abc123", "model": "anthropic/claude-opus",
+            "dataset": {"name": "injecagent"}, "config": {"epochs": 1},
+            "solver": "agent", "sandbox": {"type": "docker"},
+        },
+        "results": {"scores": [{"name": "match", "metrics": {"accuracy": {"value": 0.92}}}],
+                    "total_samples": 50},
+        "status": "success",
+    }))
+    assert recompute(dict_log, inspect_version="0.3.x") == r["hashes"]
+    assert verify_receipt(dict_log, r)["ok"] is True

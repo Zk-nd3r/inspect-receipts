@@ -53,6 +53,35 @@ Each completed task writes a receipt like:
 }
 ```
 
+## Verify (without trusting the runner)
+
+The whole point is that a third party can **recompute** the commitments straight
+from the published eval log — with nothing installed but this package (no
+`inspect_ai` needed to verify a JSON-dumped log):
+
+```bash
+inspect-receipts-verify ./logs/my_run.eval ./zap1-receipts/receipt-<task_id>.json
+#   [OK ] input_hash
+#   [OK ] output_hash
+#   [OK ] locked_harness_hash
+#
+#   MATCH: receipt commits to this eval log (hash-commitment verified).
+```
+
+Exit code is `0` on a full match, `1` on any mismatch — so it drops straight
+into CI. If someone edits the verdict after the fact, the `output_hash` line
+flips to `XX` and prints both the claimed and recomputed digest, localizing the
+tamper. The receipt carries the (non-secret) judge identity in cleartext, so the
+`locked_harness_hash` pre-image is reconstructable without the runner's help.
+
+This verifies the **commitment** — that the receipt is bound to *this* log — not
+that the eval's verdict is *correct*. From Python:
+
+```python
+from inspect_receipts import verify_receipt
+verify_receipt(eval_log, receipt)["ok"]   # True / False
+```
+
 ## Configuration (env)
 
 | Variable | Default | Effect |

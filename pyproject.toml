@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "inspect-receipts"
-version = "0.1.0"
+version = "0.2.0"
 description = "Emit ZAP1 verifiable attestation receipts from Inspect AI evals (verify-without-trust eval verdicts)."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -21,6 +21,10 @@ dev = ["pytest"]
 # Registers the hook with the host via Inspect's extension discovery.
 [project.entry-points.inspect_ai]
 inspect_receipts = "inspect_receipts._registry"
+
+# Third-party verifier CLI: recompute a receipt straight from a published log.
+[project.scripts]
+inspect-receipts-verify = "inspect_receipts.verify:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/inspect_receipts"]
